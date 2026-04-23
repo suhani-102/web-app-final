@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Teacher Dashboard — Attendance App</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <div class="container">
+    <div class="tabs">
+      <button class="tab active" data-tab="classes" onclick="switchTab('classes')">Classes</button>
+      <button class="tab" data-tab="students" onclick="switchTab('students')">Students</button>
+      <button class="tab" data-tab="assignments" onclick="switchTab('assignments')">Assignments</button>
+    </div>
+
+    <!-- ==================== CLASSES TAB ==================== -->
+    <div id="tabClasses">
+      <div id="classesView">
+        <div class="page-header">
+          <div>
+            <h1>My Classes</h1>
+            <div class="subtitle">Manage your classes and take attendance</div>
+          </div>
+          <button class="btn btn-primary" onclick="openCreateClassModal()">+ New Class</button>
+        </div>
+        <div id="classesList" class="grid grid-2"></div>
+      </div>
+
+      <div id="classDetailView" class="hidden">
+        <div class="page-header">
+          <div>
+            <a href="#" onclick="showClasses(); return false;" class="text-sm text-muted">&larr; Back to classes</a>
+            <h1 id="detailClassName"></h1>
+            <div class="subtitle" id="detailClassMeta"></div>
+          </div>
+          <div class="flex gap-2">
+            <button class="btn btn-secondary" onclick="openEnrollModal()">+ Enroll Student</button>
+            <button class="btn btn-danger" onclick="deleteCurrentClass()">Delete Class</button>
+          </div>
+        </div>
+
+        <div class="grid grid-2" style="align-items:start">
+          <div class="card">
+            <div class="flex-between mb-4">
+              <h2 style="font-size:16px">Take Attendance</h2>
+              <input type="date" id="attendanceDate" class="form-group" style="padding:6px 10px; border:1px solid var(--gray-300); border-radius:6px" />
+            </div>
+            <div id="checkinBar" class="checkin-bar closed">
+              <div class="checkin-status">
+                <div class="checkin-dot closed" id="checkinDot"></div>
+                <span id="checkinStatusText">Student check-in closed</span>
+              </div>
+              <button id="checkinToggleBtn" class="btn btn-primary" style="padding:6px 14px;font-size:13px" onclick="toggleCheckin()">Enable Check-in</button>
+            </div>
+            <div id="attendanceList"></div>
+            <div class="flex gap-2 mt-4">
+              <button class="btn btn-secondary" onclick="markAll('present')">All Present</button>
+              <button class="btn btn-secondary" onclick="markAll('absent')">All Absent</button>
+              <button class="btn btn-primary" style="margin-left:auto" onclick="saveAttendance()">Save Attendance</button>
+            </div>
+            <div id="saveMsg" class="hidden mt-2"></div>
+          </div>
+
+          <div class="card">
+            <h2 style="font-size:16px" class="mb-4">Analytics</h2>
+            <div id="statsContent">
+              <div class="empty-state">Loading...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== STUDENTS TAB ==================== -->
+    <div id="tabStudents" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1>All Students</h1>
+          <div class="subtitle">All registered students across the platform</div>
+        </div>
+        <input type="text" id="studentSearch" class="search-input" placeholder="Search by name or email..." oninput="filterStudents()" />
+      </div>
+      <div class="card">
+        <div id="studentsTableContainer"></div>
+      </div>
+    </div>
+
+    <!-- ==================== ASSIGNMENTS TAB ==================== -->
+    <div id="tabAssignments" class="hidden">
+      <div id="assignmentsListView">
+        <div class="page-header">
+          <div>
+            <h1>Assignments</h1>
+            <div class="subtitle">Create and track student submissions</div>
+          </div>
+          <button class="btn btn-primary" onclick="openCreateAssignmentModal()">+ New Assignment</button>
+        </div>
+        <div id="assignmentsList" class="grid grid-2"></div>
+      </div>
+
+      <div id="assignmentDetailView" class="hidden">
+        <div class="page-header">
+          <div>
+            <a href="#" onclick="backToAssignments(); return false;" class="text-sm text-muted">&larr; Back to assignments</a>
+            <h1 id="assignmentDetailTitle"></h1>
+            <div class="subtitle" id="assignmentDetailMeta"></div>
+          </div>
+          <div class="flex gap-2">
+            <button class="btn btn-warning" id="plagiarismBtn" onclick="runPlagiarismCheck()">Check Plagiarism</button>
+            <button class="btn btn-danger" onclick="deleteCurrentAssignment()">Delete Assignment</button>
+          </div>
+        </div>
+
+        <div id="plagiarismResults" class="hidden mb-4"></div>
+
+        <div class="grid grid-2" style="align-items:start">
+          <div class="card">
+            <h2 style="font-size:16px" class="mb-4">Submitted</h2>
+            <div id="submittedList"></div>
+          </div>
+          <div class="card">
+            <h2 style="font-size:16px" class="mb-4">Not Submitted</h2>
+            <div id="notSubmittedList"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create class modal -->
+  <div id="createClassModal" class="modal-overlay hidden">
+    <div class="modal">
+      <h2>Create New Class</h2>
+      <div class="form-group">
+        <label>Class Name</label>
+        <input type="text" id="newClassName" placeholder="e.g. CS101 - Section A" />
+      </div>
+      <div class="form-group">
+        <label>Subject</label>
+        <input type="text" id="newClassSubject" placeholder="e.g. Computer Science" />
+      </div>
+      <div class="form-group">
+        <label>Class Code</label>
+        <input type="text" id="newClassCode" placeholder="e.g. CS101A" />
+      </div>
+      <div id="createClassAlert" class="hidden"></div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeModal('createClassModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="createClass()">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Enroll student modal -->
+  <div id="enrollModal" class="modal-overlay hidden">
+    <div class="modal">
+      <h2>Enroll Student</h2>
+      <div class="form-group">
+        <label>Student Email</label>
+        <input type="email" id="enrollEmail" placeholder="student@example.com" />
+      </div>
+      <div id="enrollAlert" class="hidden"></div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeModal('enrollModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="enrollStudent()">Enroll</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create assignment modal -->
+  <div id="createAssignmentModal" class="modal-overlay hidden">
+    <div class="modal">
+      <h2>Create New Assignment</h2>
+      <div class="form-group">
+        <label>Title</label>
+        <input type="text" id="newAssignmentTitle" placeholder="e.g. Week 3 Homework" />
+      </div>
+      <div class="form-group">
+        <label>Description (optional)</label>
+        <textarea id="newAssignmentDesc" placeholder="Describe the assignment..."></textarea>
+      </div>
+      <div class="form-group">
+        <label>Due Date (optional)</label>
+        <input type="date" id="newAssignmentDue" />
+      </div>
+      <div id="createAssignmentAlert" class="hidden"></div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeModal('createAssignmentModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="createAssignment()">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/app.js"></script>
+  <script>
+    const user = requireAuth('teacher');
+    if (user) {
+      document.getElementById('navbar').innerHTML = renderNavbar(user);
+    }
+
+    let currentClass = null;
+    let currentAttendance = [];
+    let allStudents = [];
+    let currentAssignmentId = null;
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // ===== Tab switching =====
+    function switchTab(tab) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelector(`.tab[data-tab="${tab}"]`).classList.add('active');
+
+      document.getElementById('tabClasses').classList.add('hidden');
+      document.getElementById('tabStudents').classList.add('hidden');
+      document.getElementById('tabAssignments').classList.add('hidden');
+      document.getElementById('tab' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.remove('hidden');
+
+      if (tab === 'classes') loadClasses();
+      if (tab === 'students') loadStudents();
+      if (tab === 'assignments') { backToAssignments(); }
+    }
+
+    // ===== CLASSES (existing logic) =====
+    async function loadClasses() {
+      try {
+        const classes = await apiCall('/classes');
+        const container = document.getElementById('classesList');
+        if (classes.length === 0) {
+          container.innerHTML = `
+            <div class="empty-state" style="grid-column:1/-1">
+              <h3>No classes yet</h3>
+              <p>Create your first class to start tracking attendance.</p>
+            </div>`;
+          return;
+        }
+        container.innerHTML = classes.map(c => `
+          <div class="class-card" onclick="openClass(${c.id})">
+            <h3>${escapeHtml(c.name)}</h3>
+            <div class="code">${escapeHtml(c.code)}</div>
+            <div class="text-sm text-muted">${escapeHtml(c.subject)}</div>
+            <div class="meta">
+              <span>${c.student_count} students</span>
+              <span>Created ${formatDate(c.created_at)}</span>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function showClasses() {
+      document.getElementById('classesView').classList.remove('hidden');
+      document.getElementById('classDetailView').classList.add('hidden');
+      currentClass = null;
+      loadClasses();
+    }
+
+    function openCreateClassModal() {
+      document.getElementById('createClassModal').classList.remove('hidden');
+      document.getElementById('newClassName').value = '';
+      document.getElementById('newClassSubject').value = '';
+      document.getElementById('newClassCode').value = '';
+      document.getElementById('createClassAlert').classList.add('hidden');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    async function createClass() {
+      const name = document.getElementById('newClassName').value.trim();
+      const subject = document.getElementById('newClassSubject').value.trim();
+      const code = document.getElementById('newClassCode').value.trim();
+      const alertBox = document.getElementById('createClassAlert');
+
+      if (!name || !subject || !code) {
+        alertBox.textContent = 'All fields are required';
+        alertBox.className = 'alert alert-error';
+        return;
+      }
+
+      try {
+        await apiCall('/classes', { method: 'POST', body: { name, subject, code } });
+        closeModal('createClassModal');
+        loadClasses();
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.className = 'alert alert-error';
+      }
+    }
+
+    async function openClass(classId) {
+      try {
+        currentClass = await apiCall('/classes/' + classId);
+        document.getElementById('classesView').classList.add('hidden');
+        document.getElementById('classDetailView').classList.remove('hidden');
+        document.getElementById('detailClassName').textContent = currentClass.name;
+        document.getElementById('detailClassMeta').textContent =
+          `${currentClass.subject} • ${currentClass.code} • ${currentClass.students.length} students`;
+
+        document.getElementById('attendanceDate').value = todayStr();
+        document.getElementById('attendanceDate').onchange = onDateChange;
+        await loadAttendance();
+        await loadSessionStatus();
+        await loadStats();
+      } catch (err) {
+        alert('Failed to open class: ' + err.message);
+      }
+    }
+
+    async function loadAttendance() {
+      const date = document.getElementById('attendanceDate').value;
+      const data = await apiCall(`/attendance/class/${currentClass.id}?date=${date}`);
+      currentAttendance = data.records.map(r => ({
+        studentId: r.student_id,
+        name: r.name,
+        studentNumber: r.student_number,
+        status: r.status || null,
+      }));
+      renderAttendance();
+    }
+
+    function renderAttendance() {
+      const container = document.getElementById('attendanceList');
+      if (currentAttendance.length === 0) {
+        container.innerHTML = '<div class="empty-state"><p>No students enrolled yet</p></div>';
+        return;
+      }
+      container.innerHTML = currentAttendance.map((r, i) => `
+        <div class="attendance-row">
+          <div class="student-info">
+            <div class="name">${escapeHtml(r.name)}</div>
+            <div class="id">${escapeHtml(r.studentNumber || '')}</div>
+          </div>
+          <div class="status-btns">
+            <button class="status-btn ${r.status === 'present' ? 'active-present' : ''}" onclick="setStatus(${i}, 'present')">Present</button>
+            <button class="status-btn ${r.status === 'late' ? 'active-late' : ''}" onclick="setStatus(${i}, 'late')">Late</button>
+            <button class="status-btn ${r.status === 'absent' ? 'active-absent' : ''}" onclick="setStatus(${i}, 'absent')">Absent</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function onDateChange() {
+      await loadAttendance();
+      await loadSessionStatus();
+    }
+
+    // ===== Check-in session =====
+    let sessionOpen = false;
+
+    async function loadSessionStatus() {
+      const date = document.getElementById('attendanceDate').value;
+      try {
+        const data = await apiCall(`/attendance/class/${currentClass.id}/session?date=${date}`);
+        sessionOpen = data.isOpen;
+        renderCheckinBar(data);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function renderCheckinBar(data) {
+      const bar = document.getElementById('checkinBar');
+      const dot = document.getElementById('checkinDot');
+      const text = document.getElementById('checkinStatusText');
+      const btn = document.getElementById('checkinToggleBtn');
+
+      if (data.isOpen) {
+        bar.className = 'checkin-bar open';
+        dot.className = 'checkin-dot open';
+        text.textContent = 'Check-in open • ' + data.checkedIn + ' / ' + data.totalStudents + ' checked in';
+        btn.textContent = 'Close Check-in';
+        btn.className = 'btn btn-danger';
+        btn.style.cssText = 'padding:6px 14px;font-size:13px';
+      } else {
+        bar.className = 'checkin-bar closed';
+        dot.className = 'checkin-dot closed';
+        text.textContent = 'Student check-in closed';
+        btn.textContent = 'Enable Check-in';
+        btn.className = 'btn btn-primary';
+        btn.style.cssText = 'padding:6px 14px;font-size:13px';
+      }
+    }
+
+    async function toggleCheckin() {
+      const date = document.getElementById('attendanceDate').value;
+      const action = sessionOpen ? 'close' : 'open';
+      try {
+        await apiCall(`/attendance/class/${currentClass.id}/session/${action}`, {
+          method: 'POST',
+          body: { date }
+        });
+        await loadSessionStatus();
+        await loadAttendance();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function setStatus(index, status) {
+      currentAttendance[index].status = status;
+      renderAttendance();
+    }
+
+    function markAll(status) {
+      currentAttendance.forEach(r => r.status = status);
+      renderAttendance();
+    }
+
+    async function saveAttendance() {
+      const date = document.getElementById('attendanceDate').value;
+      const records = currentAttendance
+        .filter(r => r.status)
+        .map(r => ({ studentId: r.studentId, status: r.status }));
+
+      const msgBox = document.getElementById('saveMsg');
+      if (records.length === 0) {
+        msgBox.textContent = 'Mark at least one student';
+        msgBox.className = 'alert alert-error mt-2';
+        return;
+      }
+
+      try {
+        await apiCall(`/attendance/class/${currentClass.id}/mark`, {
+          method: 'POST',
+          body: { date, records },
+        });
+        msgBox.textContent = 'Saved attendance for ' + records.length + ' students';
+        msgBox.className = 'alert alert-success mt-2';
+        await loadStats();
+        setTimeout(() => msgBox.classList.add('hidden'), 3000);
+      } catch (err) {
+        msgBox.textContent = err.message;
+        msgBox.className = 'alert alert-error mt-2';
+      }
+    }
+
+    async function loadStats() {
+      const data = await apiCall(`/attendance/stats/class/${currentClass.id}`);
+      const container = document.getElementById('statsContent');
+
+      if (data.perStudent.length === 0) {
+        container.innerHTML = '<div class="empty-state"><p>No students enrolled</p></div>';
+        return;
+      }
+
+      const totalSessions = data.daily.length;
+      const avgAttendance = data.perStudent.length > 0
+        ? Math.round(data.perStudent.reduce((a, s) => a + s.percentage, 0) / data.perStudent.length)
+        : 0;
+
+      container.innerHTML = `
+        <div class="grid grid-3 mb-4">
+          <div class="stat-card">
+            <div class="label">Students</div>
+            <div class="value">${data.perStudent.length}</div>
+          </div>
+          <div class="stat-card">
+            <div class="label">Sessions</div>
+            <div class="value">${totalSessions}</div>
+          </div>
+          <div class="stat-card">
+            <div class="label">Avg Attendance</div>
+            <div class="value ${percentageClass(avgAttendance)}">${avgAttendance}%</div>
+          </div>
+        </div>
+
+        <h3 style="font-size:14px; margin-bottom:8px">Per Student</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Student</th>
+              <th>Present</th>
+              <th>Late</th>
+              <th>Absent</th>
+              <th>%</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${data.perStudent.map(s => `
+              <tr>
+                <td>
+                  <div style="font-weight:500">${escapeHtml(s.name)}</div>
+                  <div class="text-sm text-muted">${escapeHtml(s.student_number || '')}</div>
+                </td>
+                <td>${s.present}</td>
+                <td>${s.late}</td>
+                <td>${s.absent}</td>
+                <td><strong>${s.percentage}%</strong></td>
+                <td>
+                  <button class="btn btn-secondary" style="padding:4px 8px; font-size:12px"
+                    onclick="removeStudent(${s.id}, '${escapeHtml(s.name)}')">Remove</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function openEnrollModal() {
+      document.getElementById('enrollModal').classList.remove('hidden');
+      document.getElementById('enrollEmail').value = '';
+      document.getElementById('enrollAlert').classList.add('hidden');
+    }
+
+    async function enrollStudent() {
+      const email = document.getElementById('enrollEmail').value.trim();
+      const alertBox = document.getElementById('enrollAlert');
+      if (!email) {
+        alertBox.textContent = 'Email required';
+        alertBox.className = 'alert alert-error';
+        return;
+      }
+      try {
+        await apiCall(`/classes/${currentClass.id}/enroll`, {
+          method: 'POST', body: { studentEmail: email },
+        });
+        closeModal('enrollModal');
+        await openClass(currentClass.id);
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.className = 'alert alert-error';
+      }
+    }
+
+    async function removeStudent(studentId, name) {
+      if (!confirm(`Remove ${name} from this class?`)) return;
+      try {
+        await apiCall(`/classes/${currentClass.id}/enroll/${studentId}`, { method: 'DELETE' });
+        await openClass(currentClass.id);
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function deleteCurrentClass() {
+      if (!confirm(`Delete "${currentClass.name}"? This will delete all attendance records.`)) return;
+      try {
+        await apiCall(`/classes/${currentClass.id}`, { method: 'DELETE' });
+        showClasses();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    // ===== STUDENTS TAB =====
+    async function loadStudents() {
+      try {
+        allStudents = await apiCall('/students');
+        renderStudents(allStudents);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function renderStudents(students) {
+      const container = document.getElementById('studentsTableContainer');
+      if (students.length === 0) {
+        container.innerHTML = '<div class="empty-state"><p>No students have registered yet.</p></div>';
+        return;
+      }
+      container.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Student ID</th>
+              <th>Registered</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${students.map(s => `
+              <tr>
+                <td>
+                  <div class="flex gap-2" style="align-items:center">
+                    <div class="avatar" style="width:28px;height:28px;font-size:11px">${initials(s.name)}</div>
+                    <span style="font-weight:500">${escapeHtml(s.name)}</span>
+                  </div>
+                </td>
+                <td class="text-muted">${escapeHtml(s.email)}</td>
+                <td><code style="font-size:13px">${escapeHtml(s.student_id || '-')}</code></td>
+                <td class="text-muted">${formatDate(s.created_at)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <div class="text-sm text-muted mt-4" style="padding:0 12px">${students.length} student${students.length !== 1 ? 's' : ''} total</div>
+      `;
+    }
+
+    function filterStudents() {
+      const q = document.getElementById('studentSearch').value.toLowerCase();
+      if (!q) { renderStudents(allStudents); return; }
+      const filtered = allStudents.filter(s =>
+        s.name.toLowerCase().includes(q) ||
+        s.email.toLowerCase().includes(q) ||
+        (s.student_id && s.student_id.toLowerCase().includes(q))
+      );
+      renderStudents(filtered);
+    }
+
+    // ===== ASSIGNMENTS TAB =====
+    async function loadAssignments() {
+      try {
+        const assignments = await apiCall('/assignments');
+        const container = document.getElementById('assignmentsList');
+        if (assignments.length === 0) {
+          container.innerHTML = `
+            <div class="empty-state" style="grid-column:1/-1">
+              <h3>No assignments yet</h3>
+              <p>Create your first assignment to start collecting submissions.</p>
+            </div>`;
+          return;
+        }
+        container.innerHTML = assignments.map(a => {
+          const pct = a.total_students > 0 ? Math.round((a.submission_count / a.total_students) * 100) : 0;
+          const isOverdue = a.due_date && new Date(a.due_date + 'T23:59:59') < new Date();
+          return `
+            <div class="assignment-card clickable" onclick="openAssignment(${a.id})">
+              <div class="flex-between">
+                <h3>${escapeHtml(a.title)}</h3>
+                <span class="badge badge-${isOverdue ? 'overdue' : 'pending'}">${a.due_date ? formatDate(a.due_date) : 'No due date'}</span>
+              </div>
+              ${a.description ? `<p class="text-sm text-muted mt-2">${escapeHtml(a.description)}</p>` : ''}
+              <div class="assignment-meta">
+                <div class="submission-bar">
+                  <span>${a.submission_count} / ${a.total_students} submitted</span>
+                  <div class="progress"><div class="progress-fill ${percentageClass(pct)}" style="width:${pct}%"></div></div>
+                </div>
+                <span>Created ${formatDate(a.created_at)}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function openCreateAssignmentModal() {
+      document.getElementById('createAssignmentModal').classList.remove('hidden');
+      document.getElementById('newAssignmentTitle').value = '';
+      document.getElementById('newAssignmentDesc').value = '';
+      document.getElementById('newAssignmentDue').value = '';
+      document.getElementById('createAssignmentAlert').classList.add('hidden');
+    }
+
+    async function createAssignment() {
+      const title = document.getElementById('newAssignmentTitle').value.trim();
+      const description = document.getElementById('newAssignmentDesc').value.trim();
+      const dueDate = document.getElementById('newAssignmentDue').value || null;
+      const alertBox = document.getElementById('createAssignmentAlert');
+
+      if (!title) {
+        alertBox.textContent = 'Title is required';
+        alertBox.className = 'alert alert-error';
+        return;
+      }
+
+      try {
+        await apiCall('/assignments', { method: 'POST', body: { title, description, dueDate } });
+        closeModal('createAssignmentModal');
+        loadAssignments();
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.className = 'alert alert-error';
+      }
+    }
+
+    async function openAssignment(id) {
+      try {
+        currentAssignmentId = id;
+        const data = await apiCall(`/assignments/${id}/submissions`);
+        document.getElementById('assignmentsListView').classList.add('hidden');
+        document.getElementById('assignmentDetailView').classList.remove('hidden');
+
+        document.getElementById('assignmentDetailTitle').textContent = data.assignment.title;
+        const duePart = data.assignment.due_date ? ' • Due ' + formatDate(data.assignment.due_date) : '';
+        document.getElementById('assignmentDetailMeta').textContent =
+          data.submissions.length + ' of ' + (data.submissions.length + data.notSubmitted.length) + ' submitted' + duePart;
+
+        const submittedContainer = document.getElementById('submittedList');
+        if (data.submissions.length === 0) {
+          submittedContainer.innerHTML = '<div class="empty-state" style="padding:24px"><p>No submissions yet</p></div>';
+        } else {
+          submittedContainer.innerHTML = data.submissions.map(s => `
+            <div class="submission-item">
+              <div class="student-info">
+                <div class="name">${escapeHtml(s.student_name)}</div>
+                <div class="detail">${escapeHtml(s.student_email)} ${s.student_number ? '• ' + escapeHtml(s.student_number) : ''}</div>
+              </div>
+              <div class="flex gap-2" style="align-items:center">
+                <div style="text-align:right">
+                  <div class="text-sm" style="font-weight:500">${escapeHtml(s.file_name)}</div>
+                  <div class="text-sm text-muted">${formatDate(s.submitted_at)}</div>
+                </div>
+                <button class="btn btn-secondary" style="padding:6px 10px;font-size:12px" onclick="downloadSubmission(${s.id}, '${escapeHtml(s.file_name)}')">Download</button>
+              </div>
+            </div>
+          `).join('');
+        }
+
+        const notContainer = document.getElementById('notSubmittedList');
+        if (data.notSubmitted.length === 0) {
+          notContainer.innerHTML = '<div class="empty-state" style="padding:24px"><p>All students have submitted!</p></div>';
+        } else {
+          notContainer.innerHTML = data.notSubmitted.map(s => `
+            <div class="submission-item">
+              <div class="student-info">
+                <div class="name">${escapeHtml(s.name)}</div>
+                <div class="detail">${escapeHtml(s.email)} ${s.student_number ? '• ' + escapeHtml(s.student_number) : ''}</div>
+              </div>
+              <span class="badge badge-pending">Pending</span>
+            </div>
+          `).join('');
+        }
+      } catch (err) {
+        alert('Failed to load assignment: ' + err.message);
+      }
+    }
+
+    // ===== Plagiarism detection =====
+    async function runPlagiarismCheck() {
+      const btn = document.getElementById('plagiarismBtn');
+      const resultsDiv = document.getElementById('plagiarismResults');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Analyzing...';
+
+      try {
+        const data = await apiCall('/assignments/' + currentAssignmentId + '/plagiarism');
+
+        if (data.message) {
+          resultsDiv.classList.remove('hidden');
+          resultsDiv.innerHTML = '<div class="card"><div class="empty-state" style="padding:24px"><p>' + escapeHtml(data.message) + '</p></div></div>';
+          return;
+        }
+
+        resultsDiv.classList.remove('hidden');
+        resultsDiv.innerHTML = '<div class="card">' +
+          '<div class="flex-between mb-4">' +
+            '<h2 style="font-size:16px">Similarity Analysis</h2>' +
+            '<button class="btn btn-secondary" style="font-size:13px;padding:6px 12px" onclick="document.getElementById(\'plagiarismResults\').classList.add(\'hidden\')">Hide</button>' +
+          '</div>' +
+          '<div class="grid grid-3 mb-4">' +
+            '<div class="stat-card"><div class="label">Submissions</div><div class="value">' + data.totalSubmissions + '</div></div>' +
+            '<div class="stat-card"><div class="label">Pairs Checked</div><div class="value">' + data.totalPairs + '</div></div>' +
+            '<div class="stat-card"><div class="label">Flagged</div><div class="value ' + (data.flagged > 0 ? 'danger' : 'success') + '">' + data.flagged + '</div></div>' +
+          '</div>' +
+          (data.pairs.length === 0
+            ? '<div class="empty-state" style="padding:24px"><p>No pairs to compare</p></div>'
+            : data.pairs.map(renderPlagiarismPair).join('')
+          ) +
+        '</div>';
+      } catch (err) {
+        alert('Plagiarism check failed: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = 'Check Plagiarism';
+      }
+    }
+
+    function renderPlagiarismPair(p) {
+      if (p.flag === 'insufficient') {
+        return '<div class="plagiarism-pair insufficient">' +
+          '<div class="flex-between">' +
+            '<div><span style="font-weight:500">' + escapeHtml(p.studentA.name) + '</span> <span class="text-muted">&harr;</span> <span style="font-weight:500">' + escapeHtml(p.studentB.name) + '</span></div>' +
+            '<span class="text-sm text-muted">' + escapeHtml(p.details) + '</span>' +
+          '</div>' +
+        '</div>';
+      }
+
+      const phrases = (p.matchingPhrases || []).map(function(ph) {
+        return '<div class="phrase">"...' + escapeHtml(ph) + '..."</div>';
+      }).join('');
+
+      return '<div class="plagiarism-pair ' + p.flag + '">' +
+        '<div class="flex-between" style="flex-wrap:wrap;gap:8px">' +
+          '<div>' +
+            '<span style="font-weight:500">' + escapeHtml(p.studentA.name) + '</span>' +
+            (p.studentA.number ? ' <span class="text-sm text-muted">(' + escapeHtml(p.studentA.number) + ')</span>' : '') +
+            ' <span class="text-muted">&harr;</span> ' +
+            '<span style="font-weight:500">' + escapeHtml(p.studentB.name) + '</span>' +
+            (p.studentB.number ? ' <span class="text-sm text-muted">(' + escapeHtml(p.studentB.number) + ')</span>' : '') +
+          '</div>' +
+          '<div class="similarity-score ' + p.flag + '">' + p.similarity + '%</div>' +
+        '</div>' +
+        '<div class="score-breakdown">' +
+          '<span>Exact match: ' + p.shingleScore + '%</span>' +
+          '<span>Content similarity: ' + p.cosineScore + '%</span>' +
+        '</div>' +
+        (phrases ? '<div class="matching-phrases"><div class="text-sm text-muted" style="font-weight:500">Matching passages:</div>' + phrases + '</div>' : '') +
+      '</div>';
+    }
+
+    function backToAssignments() {
+      document.getElementById('assignmentsListView').classList.remove('hidden');
+      document.getElementById('assignmentDetailView').classList.add('hidden');
+      document.getElementById('plagiarismResults').classList.add('hidden');
+      currentAssignmentId = null;
+      loadAssignments();
+    }
+
+    async function deleteCurrentAssignment() {
+      if (!confirm('Delete this assignment? All submissions will be removed.')) return;
+      try {
+        await apiCall(`/assignments/${currentAssignmentId}`, { method: 'DELETE' });
+        backToAssignments();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function downloadSubmission(submissionId, fileName) {
+      try {
+        await apiDownload(`/assignments/download/${submissionId}`, fileName);
+      } catch (err) {
+        alert('Download failed: ' + err.message);
+      }
+    }
+
+    // Init
+    loadClasses();
+  </script>
+</body>
+</html>

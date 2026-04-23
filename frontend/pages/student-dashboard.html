@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Student Dashboard — Attendance App</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <div class="container">
+    <div class="tabs">
+      <button class="tab active" data-tab="attendance" onclick="switchTab('attendance')">Attendance</button>
+      <button class="tab" data-tab="assignments" onclick="switchTab('assignments')">Assignments</button>
+    </div>
+
+    <!-- ==================== ATTENDANCE TAB ==================== -->
+    <div id="tabAttendance">
+      <div class="page-header">
+        <div>
+          <h1>My Attendance</h1>
+          <div class="subtitle" id="welcomeMsg"></div>
+        </div>
+      </div>
+
+      <div id="checkinSection" class="hidden mb-4"></div>
+
+      <div class="grid grid-4 mb-4" id="overviewStats"></div>
+
+      <div class="card mb-4">
+        <h2 style="font-size:16px" class="mb-4">Attendance by Class</h2>
+        <div id="classBreakdown"></div>
+      </div>
+
+      <div class="card">
+        <h2 style="font-size:16px" class="mb-4">Recent Records</h2>
+        <div id="recentRecords"></div>
+      </div>
+    </div>
+
+    <!-- ==================== ASSIGNMENTS TAB ==================== -->
+    <div id="tabAssignments" class="hidden">
+      <div class="page-header">
+        <div>
+          <h1>Assignments</h1>
+          <div class="subtitle">View assignments and submit your work</div>
+        </div>
+      </div>
+      <div id="assignmentsList"></div>
+    </div>
+  </div>
+
+  <script src="/js/app.js"></script>
+  <script>
+    const user = requireAuth('student');
+    if (user) {
+      document.getElementById('navbar').innerHTML = renderNavbar(user);
+      document.getElementById('welcomeMsg').textContent =
+        `Welcome back, ${user.name.split(' ')[0]}! Here's your attendance overview.`;
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str || '';
+      return div.innerHTML;
+    }
+
+    // ===== Tab switching =====
+    function switchTab(tab) {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelector(`.tab[data-tab="${tab}"]`).classList.add('active');
+
+      document.getElementById('tabAttendance').classList.add('hidden');
+      document.getElementById('tabAssignments').classList.add('hidden');
+
+      if (tab === 'attendance') {
+        document.getElementById('tabAttendance').classList.remove('hidden');
+        loadAttendanceData();
+      } else {
+        document.getElementById('tabAssignments').classList.remove('hidden');
+        loadAssignments();
+      }
+    }
+
+    // ===== ATTENDANCE TAB (existing) =====
+    async function loadAttendanceData() {
+      try {
+        const [stats, records] = await Promise.all([
+          apiCall('/attendance/stats/my'),
+          apiCall('/attendance/my'),
+        ]);
+        renderOverview(stats.overall);
+        renderPerClass(stats.perClass);
+        renderRecords(records);
+        await loadOpenSessions();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function renderOverview(o) {
+      document.getElementById('overviewStats').innerHTML = `
+        <div class="stat-card">
+          <div class="label">Overall Attendance</div>
+          <div class="value ${percentageClass(o.percentage)}">${o.percentage}%</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Present</div>
+          <div class="value success">${o.present}</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Late</div>
+          <div class="value warning">${o.late}</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Absent</div>
+          <div class="value danger">${o.absent}</div>
+        </div>
+      `;
+    }
+
+    function renderPerClass(classes) {
+      const container = document.getElementById('classBreakdown');
+      if (classes.length === 0) {
+        container.innerHTML = '<div class="empty-state"><p>You are not enrolled in any classes yet. Ask your teacher to enroll you.</p></div>';
+        return;
+      }
+      container.innerHTML = classes.map(c => `
+        <div style="margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--gray-100)">
+          <div class="flex-between mb-4" style="margin-bottom: 8px">
+            <div>
+              <div style="font-weight: 500">${escapeHtml(c.name)}</div>
+              <div class="text-sm text-muted">${escapeHtml(c.subject)} • ${escapeHtml(c.code)}</div>
+            </div>
+            <div style="text-align:right">
+              <div style="font-weight:600; color: ${c.percentage >= 75 ? 'var(--success)' : c.percentage >= 50 ? 'var(--warning)' : 'var(--danger)'}">${c.percentage}%</div>
+              <div class="text-sm text-muted">${c.present}P / ${c.late}L / ${c.absent}A</div>
+            </div>
+          </div>
+          <div class="progress">
+            <div class="progress-fill ${percentageClass(c.percentage)}" style="width:${c.percentage}%"></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderRecords(records) {
+      const container = document.getElementById('recentRecords');
+      if (records.length === 0) {
+        container.innerHTML = '<div class="empty-state"><p>No attendance records yet.</p></div>';
+        return;
+      }
+      container.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Class</th>
+              <th>Subject</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${records.slice(0, 50).map(r => `
+              <tr>
+                <td>${formatDate(r.date)}</td>
+                <td>${escapeHtml(r.class_name)}</td>
+                <td class="text-muted">${escapeHtml(r.subject)}</td>
+                <td><span class="badge badge-${r.status}">${r.status}</span></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        ${records.length > 50 ? `<p class="text-muted text-sm mt-2">Showing 50 most recent of ${records.length} total records</p>` : ''}
+      `;
+    }
+
+    // ===== STUDENT CHECK-IN =====
+    async function loadOpenSessions() {
+      try {
+        const sessions = await apiCall('/attendance/sessions/open');
+        const container = document.getElementById('checkinSection');
+        if (sessions.length === 0) {
+          container.classList.add('hidden');
+          return;
+        }
+        container.classList.remove('hidden');
+        container.innerHTML =
+          '<h2 style="font-size:16px;margin-bottom:12px">Active Check-ins</h2>' +
+          sessions.map(s => `
+            <div class="checkin-card mb-4">
+              <div>
+                <div style="font-weight:600">${escapeHtml(s.class_name)}</div>
+                <div class="text-sm text-muted">${escapeHtml(s.subject)} &bull; ${escapeHtml(s.code)} &bull; ${formatDate(s.date)}</div>
+              </div>
+              ${s.already_marked
+                ? '<div class="checkin-done">&#10003; Checked In</div>'
+                : `<button class="btn btn-success" onclick="selfCheckin(${s.session_id})">Mark Present</button>`
+              }
+            </div>
+          `).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function selfCheckin(sessionId) {
+      try {
+        await apiCall('/attendance/sessions/' + sessionId + '/checkin', { method: 'POST' });
+        await loadOpenSessions();
+        await loadAttendanceData();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    // ===== ASSIGNMENTS TAB =====
+    async function loadAssignments() {
+      try {
+        const assignments = await apiCall('/assignments');
+        const container = document.getElementById('assignmentsList');
+
+        if (assignments.length === 0) {
+          container.innerHTML = `
+            <div class="empty-state">
+              <h3>No assignments yet</h3>
+              <p>Your teachers haven't posted any assignments.</p>
+            </div>`;
+          return;
+        }
+
+        container.innerHTML = assignments.map(a => {
+          const isSubmitted = !!a.submitted_file;
+          const isOverdue = a.due_date && new Date(a.due_date + 'T23:59:59') < new Date();
+          let statusBadge, statusClass;
+          if (isSubmitted) {
+            statusBadge = 'Submitted';
+            statusClass = 'submitted';
+          } else if (isOverdue) {
+            statusBadge = 'Overdue';
+            statusClass = 'overdue';
+          } else {
+            statusBadge = 'Pending';
+            statusClass = 'pending';
+          }
+
+          return `
+            <div class="assignment-card mb-4" id="assignment-${a.id}">
+              <div class="flex-between" style="flex-wrap:wrap;gap:8px">
+                <div>
+                  <h3>${escapeHtml(a.title)}</h3>
+                  <div class="text-sm text-muted">by ${escapeHtml(a.teacher_name)}${a.due_date ? ' • Due ' + formatDate(a.due_date) : ''}</div>
+                </div>
+                <span class="badge badge-${statusClass}">${statusBadge}</span>
+              </div>
+              ${a.description ? `<p class="text-sm text-muted mt-2">${escapeHtml(a.description)}</p>` : ''}
+
+              <div class="upload-area mt-4 ${isSubmitted ? 'submitted' : ''}" id="upload-${a.id}"
+                ondragover="handleDragOver(event, ${a.id})"
+                ondragleave="handleDragLeave(event, ${a.id})"
+                ondrop="handleDrop(event, ${a.id})">
+                ${isSubmitted
+                  ? `<div class="upload-icon">&#10003;</div>
+                     <div class="upload-text">${escapeHtml(a.submitted_file)}</div>
+                     <div class="upload-hint">Submitted ${formatDate(a.submitted_at)} • Drop a new PDF to resubmit</div>`
+                  : `<div class="upload-icon">&#128196;</div>
+                     <div class="upload-text">Drop your PDF here or click to upload</div>
+                     <div class="upload-hint">PDF only • Max 10 MB</div>`
+                }
+                <input type="file" id="file-${a.id}" accept=".pdf,application/pdf"
+                  onchange="handleFileSelect(event, ${a.id})" style="position:absolute;inset:0;opacity:0;cursor:pointer" />
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function handleDragOver(e, id) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.getElementById('upload-' + id).classList.add('dragover');
+    }
+
+    function handleDragLeave(e, id) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.getElementById('upload-' + id).classList.remove('dragover');
+    }
+
+    function handleDrop(e, id) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.getElementById('upload-' + id).classList.remove('dragover');
+      const files = e.dataTransfer.files;
+      if (files.length > 0) {
+        uploadFile(id, files[0]);
+      }
+    }
+
+    function handleFileSelect(e, id) {
+      const files = e.target.files;
+      if (files.length > 0) {
+        uploadFile(id, files[0]);
+      }
+    }
+
+    async function uploadFile(assignmentId, file) {
+      if (file.type !== 'application/pdf') {
+        alert('Only PDF files are allowed.');
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        alert('File too large. Maximum size is 10 MB.');
+        return;
+      }
+
+      const area = document.getElementById('upload-' + assignmentId);
+      area.classList.add('uploading');
+      const prevHTML = area.innerHTML;
+      area.innerHTML = `
+        <div class="upload-icon">&#8987;</div>
+        <div class="upload-text">Uploading ${escapeHtml(file.name)}...</div>
+        <div class="upload-hint">Please wait</div>
+      `;
+
+      try {
+        await apiUpload(`/assignments/${assignmentId}/submit`, file);
+        await loadAssignments();
+      } catch (err) {
+        alert('Upload failed: ' + err.message);
+        area.innerHTML = prevHTML;
+        area.classList.remove('uploading');
+      }
+    }
+
+    // Init
+    loadAttendanceData();
+  </script>
+</body>
+</html>

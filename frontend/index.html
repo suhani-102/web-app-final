@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Attendance App</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="auth-container">
+    <div class="auth-card">
+      <h1>Welcome back 👋</h1>
+      <p class="subtitle">Sign in to your attendance account</p>
+
+      <div id="alert" class="hidden"></div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input type="email" id="email" required placeholder="you@example.com" />
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" required placeholder="••••••••" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+      </form>
+
+      <div class="auth-link">
+        Don't have an account? <a href="/pages/register.html">Create one</a>
+      </div>
+
+      <div class="alert" style="margin-top:20px; background:#eef2ff; color:#3730a3; border:1px solid #c7d2fe; font-size:13px;">
+        <strong>Demo accounts:</strong><br />
+        Teacher: <code>teacher@demo.com</code> / <code>password123</code><br />
+        Student: <code>alice@demo.com</code> / <code>password123</code>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/app.js"></script>
+  <script>
+    // If already logged in, redirect
+    const existingUser = getUser();
+    if (existingUser && getToken()) {
+      redirectToDashboard(existingUser);
+    }
+
+    const form = document.getElementById('loginForm');
+    const alertBox = document.getElementById('alert');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      alertBox.classList.add('hidden');
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+
+      try {
+        const data = await apiCall('/auth/login', {
+          method: 'POST',
+          body: { email, password },
+        });
+        setAuth(data.token, data.user);
+        redirectToDashboard(data.user);
+      } catch (err) {
+        alertBox.textContent = err.message;
+        alertBox.className = 'alert alert-error';
+      }
+    });
+  </script>
+</body>
+</html>
